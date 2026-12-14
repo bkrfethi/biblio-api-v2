@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Biblio v2 — Mes Emprunts</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; }
+    .card { background: white; padding: 1.25rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+    button { background: #2563eb; color: white; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    input { padding: 0.5rem; margin-right: 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; }
+    .badge-rendu { color: #16a34a; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    function App() {
+      const [token, setToken] = React.useState(localStorage.getItem('token') || '');
+      const [email, setEmail] = React.useState('lecteur@biblio.fr');
+      const [motDePasse, setMotDePasse] = React.useState('lecteur123');
+      const [emprunts, setEmprunts] = React.useState([]);
+      const [erreur, setErreur] = React.useState('');
+
+      const chargerEmprunts = async (jwt) => {
+        const res = await fetch('/api/emprunts/moi', {
+          headers: { Authorization: `Bearer ${jwt}` }
+        });
+        if (res.ok) setEmprunts(await res.json());
+      };
+
+      React.useEffect(() => { if (token) chargerEmprunts(token); }, [token]);
+
+      const seConnecter = async (e) => {
+        e.preventDefault();
+        setErreur('');
+        const res = await fetch('/api/auth/connexion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, motDePasse })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          localStorage.setItem('token', data.token);
+          setToken(data.token);
+        } else {
+          setErreur(data.erreur || 'Erreur de connexion');
+        }
+      };
+
+      const rendreLivre = async (id) => {
+        const res = await fetch(`/api/emprunts/${id}/retour`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) chargerEmprunts(token);
+      };
+
+      if (!token) {
+        return (
+          <div>
+            <h1>📚 Connexion Lecteur</h1>
+            <form onSubmit={seConnecter}>
+              <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email" />
+              <input type="password" value={motDePasse} onChange={e => setMotDePasse(e.target.value)} placeholder="Mot de passe" />
+              <button type="submit">Se connecter</button>
+            </form>
+            {erreur && <p style={{ color: 'red' }}>{erreur}</p>}
+          </div>
+        );
+      }
+
+      return (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h1>📖 Mes emprunts</h1>
+            <button style={{ background: '#64748b' }} onClick={() => { localStorage.removeItem('token'); setToken(''); }}>Déconnexion</button>
+          </div>
+          {emprunts.map(emp => (
+            <div key={emp.id} className="card">
+              <div>
+                <strong>{emp.livre?.titre}</strong>
+                <div style={{ fontSize: '0.9rem', color: '#475569' }}>
+                  Emprunté le : {emp.dateEmprunt} · Retour prévu : {emp.dateRetourPrevue}
+                </div>
+              </div>
+              {emp.dateRetour ? (
+                <span className="badge-rendu">✅ Rendu le {emp.dateRetour}</span>
+              ) : (
+                <button onClick={() => rendreLivre(emp.id)}>Rendre</button>
+              )}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
