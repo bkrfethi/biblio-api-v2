@@ -1,135 +1,285 @@
+
 # 📚 Biblio API v2 — Catégories, Emprunts & Bonus
 
-API REST complète développée avec **Node.js**, **Express**, **Drizzle ORM** et **SQLite**, intégrant la validation des données (**Zod**), l'authentification **JWT**, la gestion des rôles (`lecteur` / `admin`), des règles métier isolées, une suite de tests automatisés, une documentation **Swagger** et une interface **React**.
+API REST développée avec **Node.js**, **Express**, **Drizzle ORM** et **SQLite**. Ce projet fait évoluer l'API Biblio de la séance précédente en ajoutant la gestion des catégories, des emprunts, des règles métier, des tests automatisés et plusieurs fonctionnalités bonus.
 
----
+## 🚀 1. Installation et lancement
 
-## 🚀 Démarrer le projet
+### Prérequis
+- Node.js
+- npm
+- Postman (pour tester les endpoints)
 
-### 1. Installation et lancement
+### Installation
 
 ```bash
 npm install
-copy .env.example .env      # Sous Linux/Mac : cp .env.example .env (pensez à définir JWT_SECRET)
-npm run db:push             # Génère les tables SQLite depuis src/db/schema.js
-npm run seed                # Initialise la base (3 auteurs, 3 catégories, 4 livres, 2 utilisateurs, 1 emprunt)
-npm run dev                 # Démarre le serveur en mode watch → http://localhost:3000
 ```
 
-### 2. Commandes utiles
+Créer le fichier `.env` à partir du fichier d'exemple :
 
-- `npm test` : Réinitialise automatiquement la base de données (pretest) et exécute l'ensemble des tests automatisés (unitaires et API).
-- `npm run db:studio` : Ouvre Drizzle Studio dans le navigateur pour explorer visuellement les tables et les données.
+**Windows PowerShell :**
+```powershell
+Copy-Item .env.example .env
+```
 
-### 3. Comptes de test (générés par le seed)
+**Linux / macOS :**
+```bash
+cp .env.example .env
+```
 
-- Administrateur : `admin@biblio.fr` / `admin123`
-- Lecteur : `lecteur@biblio.fr` / `lecteur123`
+Configurer ensuite la variable `JWT_SECRET` dans `.env`.
 
-## 🗄️ Conception de la base de données (Questions 1.1 à 1.4)
+### Initialisation de la base de données
 
-Le schéma relationnel complet (tables, types, clés primaires PK, clés étrangères FK et cardinalités 1 → n) est disponible dans `docs/schema.pdf` (ou `docs/schema.png`).
+```bash
+npm run db:push
+npm run seed
+```
 
-### 1.2 Dans quelle table met-on la clé étrangère vers les catégories ? Pourquoi pas l'inverse ?
+### Démarrer le serveur
 
-On place la clé étrangère `categorie_id` dans la table `livres`. La relation entre `categories` et `livres` est de type 1 → n : une catégorie regroupe plusieurs livres, mais un livre n'appartient qu'à une seule catégorie. Placer `livre_id` dans `categories` limiterait chaque catégorie à un seul livre ou obligerait à dupliquer le nom de la catégorie (violant sa contrainte d'unicité UNIQUE).
+```bash
+npm run dev
+```
 
-### 1.3 Pourquoi les emprunts sont-ils une table à part, et pas une simple colonne « emprunté_par » dans la table livres ?
+L'API est disponible à l'adresse :
 
-Une simple colonne dans `livres` écraserait l'information à chaque retour ou nouvel emprunt. Créer une table dédiée `emprunts` permet de conserver l'historique complet des emprunts (en cours et rendus), d'enregistrer les dates (`date_emprunt`, `date_retour_prevue`, `date_retour`), de détecter les retards (`date_retour IS NULL` et `date prévue dépassée`) et de générer des statistiques.
+`http://localhost:3000`
 
-### 1.4 Quelle est la relation entre utilisateurs et livres à travers la table emprunts ? Comment appelle-t-on ce type de relation ?
+## 🛠️ 2. Technologies utilisées
 
-À travers la table `emprunts`, la relation entre utilisateurs et livres est de type plusieurs-à-plusieurs (n → n / Many-to-Many) : un utilisateur peut emprunter plusieurs livres et un même livre peut être emprunté par plusieurs utilisateurs successivement. La table `emprunts` est une table de jonction (ou table associative) porteuse d'attributs propres.
+| Technologie | Utilisation |
+|---|---|
+| Node.js | Environnement d'exécution |
+| Express.js | Développement de l'API REST |
+| SQLite | Base de données |
+| Drizzle ORM | Gestion des tables et requêtes SQL |
+| Zod | Validation des données |
+| JWT | Authentification |
+| Supertest | Tests des endpoints API |
+| Node.js Test Runner | Tests unitaires |
+| Postman | Tests manuels et automatisés |
+| Swagger / OpenAPI | Documentation interactive |
+| React | Interface utilisateur bonus |
 
-## 📂 Architecture du projet
+## 🗄️ 3. Conception de la base de données
 
-```plaintext
-biblio-api-demo/
-├── docs/                                       # Livrables documentation et tests manuels
-│   ├── schema.pdf                              # Schéma relationnel complet + réponses 1.2 à 1.4
-│   ├── biblio-v2.postman_collection.json       # Collection Postman exportée (16 requêtes avec assertions)
-│   ├── biblio-local.postman_environment.json   # Environnement Postman (baseUrl, token, empruntId)
-│   └── postman-runner.png                      # Capture d'écran du Collection Runner tout au vert
+Le schéma relationnel complet est disponible dans :
+
+`docs/schema.pdf`
+
+Il présente les tables, les colonnes, les types, les clés primaires, les clés étrangères et les relations.
+
+### Relations principales
+
+- **Catégories → Livres :** relation un-à-plusieurs (1:N). Une catégorie peut contenir plusieurs livres, mais chaque livre appartient à une seule catégorie.
+- **Auteurs → Livres :** relation un-à-plusieurs (1:N).
+- **Utilisateurs → Emprunts :** un utilisateur peut effectuer plusieurs emprunts.
+- **Livres → Emprunts :** un livre peut apparaître dans plusieurs emprunts successifs.
+
+La table `emprunts` permet de conserver l'historique des emprunts grâce aux dates d'emprunt, de retour prévu et de retour réel.
+
+### Règles métier
+
+- Chaque livre appartient à une catégorie.
+- Le nom d'une catégorie est unique.
+- Un livre ne peut pas être emprunté par plusieurs personnes simultanément.
+- La durée d'un emprunt est de 14 jours.
+- Un lecteur ne peut pas avoir plus de 3 emprunts en cours.
+- Seul le propriétaire de l'emprunt ou un administrateur peut restituer un livre.
+
+## 🔌 4. Catalogue des endpoints
+
+### Authentification
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| POST | `/api/auth/inscription` | Public | Créer un compte lecteur |
+| POST | `/api/auth/connexion` | Public | Se connecter et obtenir un JWT |
+
+### Auteurs, catégories et livres
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| GET | `/api/auteurs` | Public | Lister les auteurs |
+| GET | `/api/auteurs/:id` | Public | Consulter un auteur |
+| POST | `/api/auteurs` | Admin | Ajouter un auteur |
+| GET | `/api/categories` | Public | Lister les catégories avec leurs livres |
+| POST | `/api/categories` | Admin | Créer une catégorie |
+| GET | `/api/livres` | Public | Lister les livres |
+| GET | `/api/livres?recherche=...` | Public | Rechercher des livres |
+| GET | `/api/livres?categorie=2` | Public | Filtrer par catégorie |
+| GET | `/api/livres/:id` | Public | Consulter un livre |
+| POST | `/api/livres` | Connecté | Ajouter un livre |
+| PUT | `/api/livres/:id` | Connecté | Modifier un livre |
+| DELETE | `/api/livres/:id` | Admin | Supprimer un livre |
+
+### Gestion des emprunts
+
+| Méthode | Route | Accès | Description |
+|---|---|---|---|
+| POST | `/api/emprunts` | Connecté | Emprunter un livre |
+| GET | `/api/emprunts/moi` | Connecté | Consulter ses emprunts |
+| PATCH | `/api/emprunts/:id/retour` | Connecté | Restituer un livre |
+| GET | `/api/emprunts` | Admin | Consulter tous les emprunts |
+| GET | `/api/emprunts?enRetard=true` | Admin | Consulter les emprunts en retard |
+
+## ⭐ 5. Fonctionnalités bonus
+
+### 5.1 Statistiques des emprunts
+
+Endpoint :
+
+`GET /api/stats/top-livres`
+
+Affiche les trois livres les plus empruntés grâce aux fonctions d'agrégation `count()` et `groupBy()` de Drizzle ORM.
+
+### 5.2 Documentation Swagger / OpenAPI
+
+Documentation interactive des endpoints de l'API.
+
+`http://localhost:3000/api-docs`
+
+Elle permet de consulter les routes et de tester les requêtes avec l'authentification JWT.
+
+### 5.3 Interface React
+
+Une interface utilisateur permettant de :
+- Se connecter.
+- Consulter ses emprunts en cours et terminés.
+- Restituer un livre avec le bouton « Rendre ».
+
+Adresse :
+
+`http://localhost:3000/mes-emprunts`
+
+## 🧪 6. Tests automatisés
+
+Le projet utilise `node:test` et `supertest`.
+
+### Tests unitaires
+
+Fichier : `tests/emprunts.unit.test.js`
+
+Ils vérifient notamment :
+- Le calcul de la date de retour prévue.
+- La gestion des changements de mois et d'année.
+- La détection des emprunts en retard.
+- La limite de trois emprunts en cours.
+
+### Tests API
+
+Fichier : `tests/emprunts.api.test.js`
+
+Ils vérifient notamment :
+- La consultation des catégories.
+- Les permissions administrateur et lecteur.
+- L'authentification JWT.
+- L'emprunt d'un livre.
+- Les erreurs 401, 403, 404 et 409.
+- La restitution d'un livre.
+
+### Exécuter les tests
+
+```bash
+npm test
+```
+
+La suite complète comprend également les tests de base dans `tests/api.test.js`.
+
+## 📮 7. Tests avec Postman
+
+Les fichiers Postman sont disponibles dans le dossier `docs/` :
+
+- `biblio-v2.postman_collection.json` : collection de requêtes API.
+- `biblio-local.postman_environment.json` : environnement local avec les variables `baseUrl`, `token` et `empruntId`.
+- `postman-runner.png` : capture du Collection Runner.
+
+### Exécution
+
+1. Démarrer le serveur.
+2. Importer la collection et l'environnement dans Postman.
+3. Sélectionner l'environnement « Biblio local ».
+4. Exécuter la collection avec Collection Runner.
+5. Vérifier les résultats des assertions.
+
+## 📂 8. Architecture du projet
+
+```text
+biblio-api-v2/
+│
+├── docs/
+│   ├── schema.pdf
+│   ├── biblio-v2.postman_collection.json
+│   ├── biblio-local.postman_environment.json
+│   └── postman-runner.png
+│
 ├── public/
-│   └── index.html                              # Interface frontend React « Mes emprunts » (Bonus)
+│   └── index.html
+│
 ├── src/
 │   ├── db/
-│   │   ├── schema.js                           # Définition des tables et relations Drizzle ORM
-│   │   ├── index.js                            # Connexion à la base SQLite
-│   │   └── seed.js                             # Jeu de données initial
+│   │   ├── schema.js
+│   │   ├── index.js
+│   │   └── seed.js
+│   │
 │   ├── middlewares/
-│   │   ├── auth.js                             # Vérification JWT et contrôle des rôles (admin / lecteur)
-│   │   ├── erreurs.js                          # Gestion centralisée des erreurs HTTP
-│   │   └── validation.js                       # Validation des entrées avec Zod
+│   │   ├── auth.js
+│   │   ├── erreurs.js
+│   │   └── validation.js
+│   │
 │   ├── routes/
-│   │   ├── auth.js                             # Inscription et connexion
-│   │   ├── auteurs.js                          # Gestion des auteurs
-│   │   ├── livres.js                           # CRUD livres + recherche + filtre par catégorie
-│   │   ├── categories.js                       # Gestion des catégories
-│   │   ├── emprunts.js                         # Emprunt, restitution, historique et suivi des retards
-│   │   └── stats.js                            # Statistiques du top 3 des livres empruntés (Bonus)
+│   │   ├── auth.js
+│   │   ├── auteurs.js
+│   │   ├── livres.js
+│   │   ├── categories.js
+│   │   ├── emprunts.js
+│   │   └── stats.js
+│   │
 │   ├── utils/
-│   │   └── emprunts.js                         # Fonctions métier pures (dateRetourPrevue, estEnRetard, peutEmprunter)
-│   ├── swagger.js                              # Spécification OpenAPI 3.0 (Bonus)
-│   ├── app.js                                  # Configuration Express, sécurité (Helmet, CORS) et montage des routes
-│   └── server.js                               # Point d'entrée HTTP
-└── tests/
-    ├── api.test.js                             # Tests API de base (auteurs, livres, auth)
-    ├── emprunts.unit.test.js                   # Tests unitaires purs des fonctions métier
-    └── emprunts.api.test.js                    # Tests d'intégration API (catégories, emprunts, codes d'erreur)
+│   │   └── emprunts.js
+│   │
+│   ├── swagger.js
+│   ├── app.js
+│   └── server.js
+│
+├── tests/
+│   ├── api.test.js
+│   ├── emprunts.unit.test.js
+│   └── emprunts.api.test.js
+│
+├── .env.example
+├── .gitignore
+├── package.json
+├── package-lock.json
+└── README.md
 ```
 
-## 🔌 Catalogue des endpoints
+## 👤 9. Comptes de test
 
-### Authentification & Utilisateurs
+Les comptes sont créés automatiquement par le script `seed.js`.
 
-| Méthode | Route | Accès | Description | Codes HTTP |
-| --- | --- | --- | --- | --- |
-| POST | `/api/auth/inscription` | Public | Créer un compte lecteur | 201, 400, 409 |
-| POST | `/api/auth/connexion` | Public | Authentification et génération du token JWT | 200, 400, 401 |
+| Rôle | Email | Mot de passe |
+|---|---|---|
+| Administrateur | admin@biblio.fr | admin123 |
+| Lecteur | lecteur@biblio.fr | lecteur123 |
 
-### Auteurs, Catégories & Livres
+## 📦 10. Livrables
 
-| Méthode | Route | Accès | Description | Codes HTTP |
-| --- | --- | --- | --- | --- |
-| GET | `/api/auteurs` · `/api/auteurs/:id` | Public | Lister les auteurs ou consulter un auteur | 200, 404 |
-| POST | `/api/auteurs` | Admin | Créer un nouvel auteur | 201, 400, 401, 403 |
-| GET | `/api/categories` | Public | Lister toutes les catégories avec leurs livres | 200 |
-| POST | `/api/categories` | Admin | Créer une catégorie (nom unique, min. 2 caractères) | 201, 400, 401, 403, 409 |
-| GET | `/api/livres?recherche=&categorie=&page=&limite=` | Public | Lister les livres avec recherche, filtre par catégorie et pagination | 200 |
-| GET | `/api/livres/:id` | Public | Consulter le détail d'un livre | 200, 404 |
-| POST · PUT | `/api/livres` · `/api/livres/:id` | Connecté | Ajouter ou modifier un livre | 201/200, 400, 401, 404 |
-| DELETE | `/api/livres/:id` | Admin | Supprimer un livre | 200, 401, 403, 404 |
+Le dépôt GitHub contient les éléments suivants :
 
-### Gestion des Emprunts
+- Code source complet de l'API.
+- README avec instructions d'installation et catalogue des endpoints.
+- Schéma relationnel de la base de données.
+- Réponses aux questions de conception (1.2 à 1.4).
+- Collection Postman exportée.
+- Environnement Postman.
+- Capture du Collection Runner.
+- Tests unitaires et tests API.
 
-| Méthode | Route | Accès | Description | Codes HTTP |
-| --- | --- | --- | --- | --- |
-| POST | `/api/emprunts` | Connecté | Emprunter un livre (`{ livreId }`). Retour prévu à J+14, max. 3 emprunts en cours | 201, 400, 401, 404, 409 |
-| GET | `/api/emprunts/moi` | Connecté | Consulter l'historique de ses propres emprunts (en cours et rendus) | 200, 401 |
-| PATCH | `/api/emprunts/:id/retour` | Connecté | Restituer un livre emprunté (propriétaire de l'emprunt ou admin) | 200, 401, 403, 404, 409 |
-| GET | `/api/emprunts?enRetard=true` | Admin | Lister tous les emprunts (ou filtrer uniquement ceux en retard) | 200, 401, 403 |
+---
 
-## ⭐ Fonctionnalités Bonus (+3 points)
+**Projet : Biblio API v2**
 
-- **Statistiques des emprunts** (`GET /api/stats/top-livres`) : Retourne le classement des 3 livres les plus empruntés en utilisant les fonctions d'agrégation `count()` et `groupBy()` de Drizzle ORM.
-- **Documentation interactive Swagger / OpenAPI** (`http://localhost:3000/api-docs`) : Interface Swagger UI documentant les endpoints de catégories, d'emprunts et de statistiques avec prise en charge de l'authentification JWT (Authorize).
-- **Application Frontend React** (`http://localhost:3000/mes-emprunts`) : Interface utilisateur permettant à un lecteur de se connecter, visualiser ses emprunts en cours ou passés, et restituer un livre en un clic via le bouton « Rendre ».
-
-## 🧪 Tests automatisés et Postman
-
-### Tests automatisés (`npm test`)
-
-La suite de tests utilise le module natif `node:test` et `supertest` :
-
-- `tests/emprunts.unit.test.js` : Teste isolément la logique métier (`dateRetourPrevue` avec changement de mois/année, `estEnRetard` avec date injectée, et `peutEmprunter`).
-- `tests/emprunts.api.test.js` & `tests/api.test.js` : Valide les endpoints HTTP, la sécurité JWT, les permissions par rôle (401 / 403), la validation Zod (400) et les règles métier (404 / 409).
-
-### Collection Postman (`docs/`)
-
-1. Exécuter `npm run seed` puis `npm run dev`.
-2. Importer `docs/biblio-v2.postman_collection.json` et `docs/biblio-local.postman_environment.json` dans Postman.
-3. Sélectionner l'environnement « Biblio local » et lancer le Collection Runner : l'ensemble des requêtes (Catégories, Emprunts et Cas d'erreur) passe au vert automatiquement grâce à la sauvegarde dynamique du token JWT.
-#   b i b l i o - a p i - v 2  
- 
+API & Webservices (ADDA75) — Projet réalisé en binôme ou trinôme.
